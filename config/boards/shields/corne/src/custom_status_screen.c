@@ -5,20 +5,15 @@
 
 #include <stdbool.h>
 #include <string.h>
-#include <stdio.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
-#include <zmk/battery.h>
 #include <zmk/display.h>
-#include <zmk/display/widgets/layer_status.h>
-#include <zmk/display/widgets/output_status.h>
 #include <zmk/display/widgets/battery_status.h>
 #include <zmk/display/widgets/peripheral_status.h>
 #include <lvgl.h>
 
-#if IS_ENABLED(CONFIG_SHIELD_CORNE_RIGHT)
 /* ── P keycap extracted from PARIX logo (cols 4-27, 24px wide x 32px tall) ── */
 
 static const uint8_t raw_p_keycap[4 * 24] = {
@@ -156,8 +151,6 @@ static void glitch_timer_cb(lv_timer_t *timer) {
     logo_dirty = true;
 }
 
-#endif /* CONFIG_SHIELD_CORNE_RIGHT */
-
 /* ── Screen layout (128x32) ──
  *
  * +----------+---------+---------+
@@ -167,123 +160,30 @@ static void glitch_timer_cb(lv_timer_t *timer) {
  * +----------+---------+---------+
  */
 
-
-#if IS_ENABLED(CONFIG_ZMK_WIDGET_BATTERY_STATUS)
 static struct zmk_widget_battery_status battery_widget;
-#endif
-
-#if IS_ENABLED(CONFIG_ZMK_WIDGET_PERIPHERAL_STATUS)
 static struct zmk_widget_peripheral_status peripheral_widget;
-#endif
-
-#if IS_ENABLED(CONFIG_ZMK_WIDGET_OUTPUT_STATUS)
-static struct zmk_widget_output_status output_widget;
-#endif
-
-#if IS_ENABLED(CONFIG_ZMK_WIDGET_LAYER_STATUS)
-static struct zmk_widget_layer_status layer_widget;
-#endif
-
-static lv_obj_t *battery_percentage_label;
-
-static void update_battery_percentage(void) {
-    char text[5];
-
-    snprintf(text, sizeof(text), "%u%%",
-             (unsigned int)zmk_battery_state_of_charge());
-
-    lv_label_set_text(battery_percentage_label, text);
-}
-
-static void battery_percentage_timer_cb(lv_timer_t *timer) {
-    (void)timer;
-    update_battery_percentage();
-}
 
 lv_obj_t *zmk_display_status_screen(void) {
     lv_obj_t *screen = lv_obj_create(NULL);
 
-#if IS_ENABLED(CONFIG_SHIELD_CORNE_RIGHT)
-    /* PARIX P keycap logo — center */
+    /* P keycap — center */
     p_img = lv_image_create(screen);
     lv_obj_align(p_img, LV_ALIGN_CENTER, 0, 0);
-
     update_p(false);
     logo_dirty = false;
     last_glitch_time = k_uptime_get();
     glitch_next_ms = GLITCH_INITIAL_DELAY_MS;
-
     lv_timer_create(glitch_timer_cb, GLITCH_TIMER_MS, NULL);
-#endif
 
-#if IS_ENABLED(CONFIG_ZMK_WIDGET_PERIPHERAL_STATUS)
-    /* Right half — split connection status */
+    /* Built-in peripheral status — top left */
     zmk_widget_peripheral_status_init(&peripheral_widget, screen);
+    lv_obj_align(zmk_widget_peripheral_status_obj(&peripheral_widget),
+                 LV_ALIGN_TOP_LEFT, 0, 0);
 
-    lv_obj_align(
-        zmk_widget_peripheral_status_obj(&peripheral_widget),
-        LV_ALIGN_TOP_LEFT, 0, 0
-    );
-#endif
-
-#if IS_ENABLED(CONFIG_ZMK_WIDGET_OUTPUT_STATUS)
-    /* Left half — USB/Bluetooth output status */
-    zmk_widget_output_status_init(&output_widget, screen);
-
-    lv_obj_align(
-        zmk_widget_output_status_obj(&output_widget),
-        LV_ALIGN_TOP_LEFT, 0, 0
-    );
-#endif
-
-#if IS_ENABLED(CONFIG_ZMK_WIDGET_LAYER_STATUS)
-    /* Left half — active layer */
-    zmk_widget_layer_status_init(&layer_widget, screen);
-
-    lv_obj_set_style_text_font(
-        zmk_widget_layer_status_obj(&layer_widget),
-        lv_theme_get_font_small(screen),
-        LV_PART_MAIN
-    );
-
-    lv_obj_align(
-        zmk_widget_layer_status_obj(&layer_widget),
-        LV_ALIGN_BOTTOM_LEFT, 0, 0
-    );
-#endif
-
-#if IS_ENABLED(CONFIG_ZMK_WIDGET_BATTERY_STATUS)
-    /* Battery icon — top right */
+    /* Built-in battery status — top right */
     zmk_widget_battery_status_init(&battery_widget, screen);
-
-    lv_obj_align(
-        zmk_widget_battery_status_obj(&battery_widget),
-        LV_ALIGN_TOP_RIGHT, 0, 0
-    );
-#endif
-
-    /* Battery percentage — immediately before the battery icon */
-    battery_percentage_label = lv_label_create(screen);
-
-    lv_obj_set_style_text_font(
-        battery_percentage_label,
-        lv_theme_get_font_small(screen),
-        LV_PART_MAIN
-    );
-
-    lv_obj_align(
-        battery_percentage_label,
-        LV_ALIGN_TOP_RIGHT, -22, 0
-    );
-
-    update_battery_percentage();
-
-    /* Refresh battery percentage every 30 seconds */
-    lv_timer_create(
-        battery_percentage_timer_cb,
-        30000,
-        NULL
-    );
+    lv_obj_align(zmk_widget_battery_status_obj(&battery_widget),
+                 LV_ALIGN_TOP_RIGHT, 0, 0);
 
     return screen;
 }
